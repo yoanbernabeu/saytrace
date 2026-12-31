@@ -1,11 +1,12 @@
 import AsrWorker from '../lib/asr.worker?worker';
 import type { FromWorker, ToWorker } from '../lib/asr.worker';
-import { CaptionView, HIDE_AFTER, Transcript, cleanStyle, type Style } from '../lib/captions';
+import { path } from '../config';
+import { CaptionView, EVENT, HIDE_AFTER, Transcript, cleanStyle, type CaptionEvent, type Style } from '../lib/captions';
 import type { AsrEvent } from '../lib/engine';
 import { findLanguage, guessLanguage } from '../lib/languages';
 import { MicError, listMics, openMic, type Mic } from '../lib/mic';
+import { Obs, type ObsState, type Presence } from '../lib/obs';
 import { PACKS } from '../lib/packs';
-import { REPLACED, connect, roomId } from '../lib/relay';
 import { AMBER, EDGE, GREY, WHITE, line, open, wave } from './draw';
 import { PROBLEMS, type Problem, type ProblemKind } from './problems';
 import { paintScene } from './scene';
@@ -15,28 +16,29 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const all = <T extends HTMLElement = HTMLElement>(selector: string) => [...document.querySelectorAll<T>(selector)];
 
 // --- Settings ---
-interface Settings { /** Secret: whoever has it can publish to the overlay. */ key: string; lang: string; mic: string; words: string; style: Style; /** First launch done. */ ready: boolean }
+interface Settings { obs: { port: number; password: string; /** Has worked once: reconnect without asking. */ linked: boolean }; lang: string; mic: string; words: string; style: Style; /** First launch done. */ ready: boolean }
 
 function load(): Settings {
   let s: Partial<Settings> = {};
-  try { s = JSON.parse(localStorage.getItem('settings') ?? '') ?? {}; } catch { /* first visit */ }
+  try { s = JSON.parse(localStorage.getItem('saytrace') ?? '') ?? {}; } catch { /* first visit */ }
   const lang = (findLanguage(s.lang) ?? guessLanguage(navigator.languages)).tag;
   return {
-    key: s.key || Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join(''),
+    obs: { port: Number(s.obs?.port) || 4455, password: s.obs?.password ?? '', linked: s.obs?.linked === true },
     lang, mic: s.mic ?? '', words: s.words ?? '', style: cleanStyle({ ...s.style, lang }), ready: s.ready === true,
   };
 }
 const settings = load();
-const save = () => localStorage.setItem('settings', JSON.stringify(settings));
+const save = () => localStorage.setItem('saytrace', JSON.stringify(settings));
 save();
 
 // --- State ---
-const OBS = 3;
+const OBS_STEP = 3;
 let state: 'idle' | 'loading' | 'live' = 'idle';
-let step = 0, progress = 0, viewers = 0, online = false, replaced = false;
+let step = 0, progress = 0, replaced = false;
 let problem: ProblemKind | null = null;
 let mic: Mic | null = null, worker: Worker | null = null, voicePort: MessagePort | null = null;
 let heard = false, late = 0, ignoreLate = false, lastWords = 0, obsTimer: ReturnType<typeof setTimeout> | undefined;
+let obsState: ObsState = 'off', presence: Presence = 'no';
 let check: number[] = []; // peaks of the voice check
 const transcript = new Transcript(), timeline = new Timeline($<HTMLCanvasElement>('timeline')), view = new CaptionView($('preview'));
 
@@ -57,18 +59,16 @@ function render() {
   $('heard').textContent = words || 'Listening…';
   $('heard').dataset.state = !words ? 'waiting' : transcript.settled ? 'final' : 'open';
   $<HTMLButtonElement>('right').disabled = !words;
-  const connected = viewers > 0;
+  const connected = obsState === 'on' && presence === 'yes';
   $('obs-title').textContent = connected ? 'You are ready to go live' : 'Put captions on your stream';
-  setText('obs-status', connected ? 'OBS is connected' : 'Waiting for OBS');
-  $('obs-status').dataset.on = String(connected);
   $('finish').textContent = connected ? 'Open captions' : 'Do this later';
   $('finish').classList.toggle('main', connected);
-  for (const el of all('#setup [data-copy]')) el.classList.toggle('main', !connected);
+  renderObs(connected);
   paintSteps();
 
   // Console
   setText('status', state === 'loading' ? (progress && progress < 1 ? `Downloading ${findLanguage(settings.lang)!.name}, ${Math.round(progress * 100)}%` : 'Starting')
-    : `${live ? 'Live' : 'Stopped'}, ${!online ? 'reconnecting' : connected ? 'OBS connected' : 'waiting for OBS'}`);
+    : `${live ? 'Live' : 'Stopped'}, ${connected ? 'OBS connected' : presence === 'restart' ? 'restart OBS once' : obsState === 'on' ? 'captions not in OBS yet' : 'OBS not connected'}`);
   $('status').dataset.live = String(live);
   $('toggle').textContent = state === 'idle' ? 'Start captions' : live ? 'Stop captions' : 'Starting…';
   $<HTMLButtonElement>('toggle').disabled = state === 'loading' || replaced;
@@ -96,7 +96,7 @@ function setText(id: string, text: string) { if ($(id).textContent !== text) $(i
 
 const stepCanvases = all<HTMLCanvasElement>('.progress canvas');
 function paintSteps() {
-  const fill = [step > 0 ? 1 : 0, step > 1 ? 1 : step === 1 ? progress : 0, step > 2 ? 1 : 0, viewers ? 1 : 0];
+  const fill = [step > 0 ? 1 : 0, step > 1 ? 1 : step === 1 ? progress : 0, step > 2 ? 1 : 0, obsState === 'on' && presence === 'yes' ? 1 : 0];
   stepCanvases.forEach((el, i) => {
     el.parentElement!.classList.toggle('reached', i <= step);
     const c = open(el);
@@ -188,7 +188,7 @@ function onEvents(events: AsrEvent[]) {
   lastWords = performance.now();
   const { blocks } = transcript;
   view.show(blocks);
-  relay.send({ type: 'captions', blocks });
+  send(blocks);
   if (!settings.ready) render();
 }
 
@@ -217,36 +217,59 @@ function frame(now = 0) {
 }
 
 // --- OBS ---
-const link = `${location.origin}/overlay#${await roomId(settings.key)}`;
-const relay = connect({ type: 'publish', key: settings.key }, {
-  up() { online = true; relay.send({ type: 'style', style: settings.style }); render(); },
-  message(m) {
-    if (m.type !== 'viewers') return;
-    if (m.count > viewers) relay.send({ type: 'style', style: settings.style });
-    clearTimeout(obsTimer);
-    // OBS reloads a source in a second or two: only report a lasting absence.
-    if (viewers && !m.count) obsTimer = setTimeout(() => { if (state === 'live' && settings.ready && !problem) report('obs'); }, 4000);
-    viewers = m.count;
-    if (viewers) solved('obs');
-    render();
-  },
-  down(code) {
-    online = false; viewers = 0;
-    if (code === REPLACED) { replaced = true; fail('replaced'); } else render();
-  },
-});
+const OBS_TEXT: Record<ObsState, string> = {
+  off: 'Captions will be added to the scene you are on.',
+  connecting: 'Connecting…',
+  password: 'Wrong password. Copy it again from Show Connect Info.',
+  unreachable: 'OBS did not answer. Check that it is open and its WebSocket server is on.',
+  on: '',
+};
+const forms = all<HTMLFormElement>('.obs-form');
 
-async function copy(button: HTMLElement) {
-  try {
-    await navigator.clipboard.writeText(link);
-    const label = button.textContent;
-    if (label === 'Copied') return;
-    button.textContent = 'Copied';
-    setTimeout(() => { button.textContent = label; }, 1600);
-  } catch { // clipboard refused: show the link instead
-    for (const el of all<HTMLInputElement>('.link')) { el.value = link; el.hidden = false; if (el.offsetWidth) el.select(); }
+const obs = new Obs(new URL(path('/overlay'), location.origin).href, (state, now) => {
+  const lost = obsState === 'on' && state !== 'on';
+  obsState = state; presence = now;
+  if (state === 'on') {
+    clearTimeout(obsTimer);
+    if (!settings.obs.linked) { settings.obs.linked = true; save(); }
+    solved('obs'); send();
+  } else if (lost) obsTimer = setTimeout(() => { if (settings.ready && isLive() && !problem) report('obs'); }, 4000);
+  render();
+});
+const isLive = () => state === 'live';
+const send = (blocks?: string[]) => obs.emit(EVENT, { style: settings.style, blocks } satisfies CaptionEvent);
+
+function renderObs(connected: boolean) {
+  const on = obsState === 'on';
+  for (const form of forms) {
+    form.querySelector<HTMLElement>('.obs-access')!.hidden = on;
+    const text = connected ? 'Captions are in OBS.' : presence === 'restart' ? 'Captions are in your scene. Quit OBS and open it again, just this once, to show them.' : on ? 'OBS is connected, without captions yet.' : OBS_TEXT[obsState];
+    const status = form.querySelector<HTMLElement>('.obs-text')!, button = form.querySelector('button')!;
+    if (status.textContent !== text) status.textContent = text;
+    status.dataset.on = String(connected);
+    button.textContent = on ? 'Add to current scene' : 'Connect OBS';
+    button.disabled = obsState === 'connecting';
+    button.classList.toggle('main', !connected && !settings.ready);
+    button.hidden = presence === 'restart';
   }
 }
+
+for (const form of forms) {
+  const password = form.elements.namedItem('password') as HTMLInputElement, port = form.elements.namedItem('port') as HTMLInputElement;
+  password.value = settings.obs.password; port.value = String(settings.obs.port);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (obsState !== 'on') {
+      Object.assign(settings.obs, { password: password.value.trim(), port: Number(port.value) || 4455 });
+      save();
+      if (!await obs.connect(settings.obs, false)) return;
+    }
+    await obs.addToScene().catch((e) => console.error(e));
+  };
+}
+
+// Two tabs would send two sets of captions: the latest one wins.
+navigator.locks?.request('saytrace', { steal: true }, () => new Promise(() => {})).catch(() => { replaced = true; obs.close(); fail('replaced'); });
 
 // --- Controls ---
 async function fillMics() {
@@ -274,25 +297,24 @@ $('words').onchange = (e) => { settings.words = (e.target as HTMLTextAreaElement
 function restyle(change: Partial<Style>) {
   settings.style = cleanStyle({ ...settings.style, ...change });
   view.setStyle(settings.style);
-  relay.send({ type: 'style', style: settings.style });
+  send();
   save(); render();
 }
 $<HTMLInputElement>('size').value = String(settings.style.size);
 $('size').oninput = (e) => restyle({ size: Number((e.target as HTMLInputElement).value) });
 for (const el of all('button[data-theme]')) el.onclick = () => restyle({ theme: el.dataset.theme as Style['theme'] });
 for (const el of all('button[data-position]')) el.onclick = () => restyle({ position: el.dataset.position as Style['position'] });
-for (const el of all('[data-copy]')) el.onclick = () => copy(el);
 
 $('allow').onclick = start;
 $('toggle').onclick = () => (state === 'live' ? stop() : start());
-$('right').onclick = () => { step = OBS; render(); };
+$('right').onclick = () => { step = OBS_STEP; render(); };
 $('again').onclick = () => { transcript.clear(); check = []; if (state === 'live') render(); else start(); };
 $('finish').onclick = () => { settings.ready = true; save(); render(); timeline.paint(); };
 
 const problemButton = $('problem').querySelector('button')!;
 problemButton.onclick = () => {
   if (problem === 'silent') all<HTMLSelectElement>('[data-field=mic]').find((el) => el.offsetWidth)?.focus();
-  else if (problem === 'obs') copy(problemButton);
+  else if (problem === 'obs') obs.connect(settings.obs, true);
   else if (problem === 'slow') { ignoreLate = true; solved('slow'); }
   else if (problem === 'replaced') location.reload();
   else start();
@@ -303,5 +325,6 @@ navigator.mediaDevices?.addEventListener('devicechange', fillMics);
 paintScene($<HTMLCanvasElement>('scene'));
 view.setStyle(settings.style);
 await fillMics();
+if (settings.obs.linked) obs.connect(settings.obs, true);
 render(); timeline.paint();
 document.fonts.ready.then(() => { render(); timeline.paint(); });

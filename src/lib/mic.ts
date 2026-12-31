@@ -1,3 +1,5 @@
+import { path } from '../config';
+
 export class MicError extends Error {
   code: 'blocked' | 'missing';
   constructor(code: 'blocked' | 'missing', message: string) { super(message); this.code = code; }
@@ -25,7 +27,7 @@ export async function openMic(deviceId: string, onPeaks: (peaks: number[]) => vo
   const build = async (options?: AudioContextOptions) => {
     const context = new AudioContext(options);
     try {
-      await context.audioWorklet.addModule('/mic-worklet.js');
+      await context.audioWorklet.addModule(path('/mic-worklet.js'));
       const node = new AudioWorkletNode(context, 'mic');
       context.createMediaStreamSource(stream).connect(node).connect(context.destination); // silent output
       return { context, node };

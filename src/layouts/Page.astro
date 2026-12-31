@@ -1,6 +1,6 @@
 ---
 import '../styles/base.css';
-import { NAME } from '../config';
+import { CSP, NAME, path } from '../config';
 
 interface Props { title?: string; description: string }
 const { title, description } = Astro.props;
@@ -9,11 +9,16 @@ const { title, description } = Astro.props;
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    {CSP && <meta http-equiv="Content-Security-Policy" content={CSP}>}
     <meta name="viewport" content="width=device-width">
     <title>{title ? `${title} | ${NAME}` : NAME}</title>
     <meta name="description" content={description}>
+    <meta property="og:title" content={title ?? NAME}>
+    <meta property="og:description" content={description}>
+    {Astro.site && <meta property="og:image" content={new URL(path('/social.png'), Astro.site)}>}
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="theme-color" content="#161719">
-    <link rel="icon" href="/icon.svg">
+    <link rel="icon" href={path('/icon.svg')}>
   </head>
   <body><slot /></body>
 </html>

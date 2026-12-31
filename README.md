@@ -1,53 +1,98 @@
+<div align="center">
+
+<img src="public/icon.svg" width="72" alt="">
+
 # Saytrace
 
-Live captions for streamers, in 75 languages. Speech is recognized in the browser, and the text appears in OBS as you speak. No account, nothing to install, and audio never leaves the computer.
+**Say it. They read it.**
 
-## Run it
+Live captions for streamers, in 75 languages.<br>
+They run in your browser and appear in OBS as you speak.
 
-```sh
-npm install
-npm run dev        # http://localhost:4321
-```
+### [Start captions](https://yoanbernabeu.github.io/saytrace/)
 
-For production:
+[![CI](https://github.com/yoanbernabeu/saytrace/actions/workflows/ci.yml/badge.svg)](https://github.com/yoanbernabeu/saytrace/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-f0b35b)](LICENSE)
 
-```sh
-npm run build && npm start        # http://localhost:4173
-docker build -t saytrace . && docker run -p 8080:8080 saytrace
-```
+<img src="docs/screenshot.png" alt="Saytrace while live: a preview of the captions on a stream, the settings, and a timeline with each word placed where it was spoken">
 
-Browsers only give access to the microphone on `localhost` or over **HTTPS**, so put the server behind a proxy that handles TLS and WebSocket (`/ws`).
+</div>
+
+## Why Saytrace
+
+- **Private.** Speech is recognized on your computer, and the text goes straight to OBS. There is no server, no account and no tracking.
+- **Fast.** Words show up while you are still talking, and correct themselves as the sentence takes shape.
+- **Multilingual.** 75 languages, with punctuation and capitals.
+- **Nothing to install.** Open the page and allow the microphone. Saytrace adds the captions to your scene.
+- **Free and open source.**
+
+## Get started
+
+You need OBS 28 or later, on the same computer as your browser.
+
+1. Open [Saytrace](https://yoanbernabeu.github.io/saytrace/), pick your language and allow the microphone. The first time, your browser downloads about 35 MB.
+2. In OBS, open **Tools > WebSocket Server Settings**, check **Enable WebSocket server**, and copy the password from **Show Connect Info**.
+3. Paste it into Saytrace and select **Connect OBS**. Captions are added to the scene you are on. On a Mac, OBS may need to be restarted once: Saytrace tells you.
+
+Keep the tab open while you stream. It can stay in the background.
+
+### Good to know
+
+- Captions follow one language at a time.
+- Nicknames and game titles can be misheard. Add them under **Your words** to help.
+- Your settings, including the OBS password, are saved in your browser and only sent to OBS.
+- Saytrace is tested with Chrome. Safari does not let a website talk to OBS.
 
 ## How it works
 
+```mermaid
+flowchart LR
+  mic(Microphone) --> worklet(AudioWorklet)
+  subgraph Your browser
+    worklet -->|16 kHz audio| worker(TinyASR in a Web Worker)
+    worker -->|words| app(Saytrace)
+  end
+  app -->|obs-websocket, on your computer| obs(OBS)
+  obs -->|DOM event| overlay(Overlay in a browser source)
 ```
-microphone → AudioWorklet → Worker (TinyASR, WebAssembly) → page → relay (/ws) → OBS browser source
-```
 
-- `src/pages`: home page, app, and overlay (Astro, static).
-- `src/lib`: microphone, speech engine, captions, relay client.
-- `server/server.ts`: serves the site and relays captions. It only sees text, keeps nothing on disk, and holds rooms in memory, so run a single instance.
+Speech recognition is [TinyASR](https://github.com/dkaraush/tinyasr), compiled to WebAssembly. Your browser downloads the model from Hugging Face, checks it and keeps it. The site itself is static, built with [Astro](https://astro.build).
 
-Each browser creates a secret key. The overlay link contains a hash of it: anyone with the link can read the captions, but not write them.
+## Develop
 
-## Settings
-
-| Variable | When | Use |
-| --- | --- | --- |
-| `PORT`, `HOST` | run | Address to listen on. Default: `127.0.0.1:4173` (`0.0.0.0:8080` in Docker). |
-| `MAX_CLIENTS` | run | Maximum number of connections. Default: 5000. |
-| `PUBLIC_MODELS_URL` | build | Where browsers download the models. Default: Hugging Face. |
-| `MODELS_ORIGIN` | run | Allowed origin when `PUBLIC_MODELS_URL` points to another site. |
-
-To host the models yourself, run `npm run models -- all` and build with `PUBLIC_MODELS_URL=/models/`. In Docker, also mount `models/` on `/app/models`.
-
-## Test
+You need Node.js 22.18 or later.
 
 ```sh
-npm run models -- fr-de
-npm test           # the full journey needs Chrome
+npm install
+npm run dev               # http://localhost:4321
+npm run check             # types
+npm run models -- fr-de   # speech model used by the tests
+npm test                  # needs Chrome
 ```
 
-## Licenses
+| Folder | Content |
+| --- | --- |
+| `src/lib` | Microphone, speech engine, captions, OBS connection |
+| `src/scripts` | Pages logic and drawing |
+| `src/pages` | Home page, app and OBS overlay |
+| `test` | Unit tests, and full journeys in Chrome with a fake microphone and a fake OBS |
 
-MIT. Speech recognition by [TinyASR](https://github.com/dkaraush/tinyasr) (Apache 2.0, see `public/vendor/tinyasr`). Typeface: Geist (SIL Open Font License).
+### Host your own
+
+`npm run build` creates a static site in `dist/`, which any HTTPS host can serve.
+
+| Build variable | Use |
+| --- | --- |
+| `BASE_PATH` | Subfolder the site lives in, such as `/saytrace` |
+| `SITE_URL` | Origin of the site, for link previews |
+| `PUBLIC_MODELS_URL` | Where browsers download the models. To serve them yourself, copy the output of `npm run models -- all` to `dist/models` and set `/models/`, or `/saytrace/models/` in a subfolder. |
+
+## Contributing
+
+**Start with an issue.** Bug reports, ideas and feedback on a language are all welcome. Pull requests are reserved for maintainers: [here is how it works](CONTRIBUTING.md). Please also read the [code of conduct](CODE_OF_CONDUCT.md), and report vulnerabilities [privately](SECURITY.md).
+
+## License
+
+[MIT](LICENSE) © Yoan Bernabeu and contributors.
+
+Saytrace includes [TinyASR](https://github.com/dkaraush/tinyasr) (Apache 2.0, [license](public/vendor/tinyasr/LICENSE)) and the [Geist](https://github.com/vercel/geist-font) typeface (SIL Open Font License). OBS is a project of its own: Saytrace is not affiliated with it.

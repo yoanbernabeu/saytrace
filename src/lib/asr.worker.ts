@@ -1,3 +1,4 @@
+import { path } from '../config';
 import { Engine, type AsrEvent } from './engine.ts';
 import { HF_URL, PACKS, REVISION, VAD_SHA256 } from './packs.ts';
 
@@ -47,7 +48,7 @@ async function download(file: string, sha256: string, onProgress?: (done: number
 
 async function createEngine(): Promise<Engine> {
   for (const name of ['tinyasr-relaxed.wasm', 'tinyasr.wasm']) {
-    const bytes = await (await fetch(`/vendor/tinyasr/${name}`)).arrayBuffer();
+    const bytes = await (await fetch(path(`/vendor/tinyasr/${name}`))).arrayBuffer();
     if (WebAssembly.validate(bytes)) return Engine.create(bytes);
   }
   throw new CodedError('browser', 'no WebAssembly SIMD');

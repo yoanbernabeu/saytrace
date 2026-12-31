@@ -34,6 +34,10 @@ export class Transcript {
   clear(): void { this.#blocks = []; this.#open = ''; }
 }
 
+/** Sent to the overlay as a DOM event, through OBS. The style comes along each time: an overlay can reload at any moment. */
+export const EVENT = 'saytrace';
+export interface CaptionEvent { style: Style; /** Absent when only the style changed. */ blocks?: string[] }
+
 export const THEMES = ['box', 'outline', 'shadow'] as const;
 export interface Style { theme: (typeof THEMES)[number]; size: number; position: 'top' | 'bottom'; lang: string }
 export const DEFAULT_STYLE: Style = { theme: 'box', size: 56, position: 'bottom', lang: 'en' };

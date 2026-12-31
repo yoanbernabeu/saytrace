@@ -1,0 +1,21 @@
+---
+// Used by the first launch and by the settings.
+---
+<form class="obs-form">
+  <div class="obs-access">
+    <label class="password">Password<input class="input" name="password" type="password" autocomplete="off"></label>
+    <label class="port">Port<input class="input" name="port" inputmode="numeric" pattern="[0-9]+" required></label>
+  </div>
+  <p class="obs-text" role="status"></p>
+  <button class="button small"></button>
+</form>
+<style>
+  .obs-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: 100%; }
+  .obs-access { display: flex; gap: 10px; width: 100%; }
+  label { display: grid; gap: 6px; color: var(--soft); }
+  .password { flex: 1; min-width: 0; }
+  .port { width: 76px; }
+  .input { color: var(--text); }
+  .obs-text { color: var(--soft); }
+  .obs-text:global([data-on=true]) { color: var(--voice); }
+</style>

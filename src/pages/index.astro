@@ -1,6 +1,6 @@
 ---
 import Page from '../layouts/Page.astro';
-import { NAME, REPO_URL } from '../config';
+import { NAME, REPO_URL, path } from '../config';
 
 const headline = ['Say', 'it.', 'They', 'read', 'it.'];
 const phrases = [
@@ -15,15 +15,15 @@ const phrases = [
 ];
 const steps = [
   ['Allow the microphone', 'Pick your language and start. The first time, your browser downloads about 35 MB.'],
-  ['Copy the overlay link', 'It is yours alone, and stays the same from one stream to the next.'],
-  ['Paste it into OBS', 'Add a browser source, 1920 by 1080. Captions appear as you speak.'],
+  ['Connect OBS', 'Turn on its WebSocket server and paste the password. You only do this once.'],
+  ['Go live', 'Captions are added to your scene, and appear as you speak.'],
 ];
 ---
 <Page description="Live captions for streamers, in 75 languages. They run in your browser and appear in OBS as you speak. Free and open source.">
   <header class="wide top">
     <span class="name">{NAME}</span>
-    {REPO_URL && <a href={REPO_URL}>Source code</a>}
-    <a class="name" href="/app">Open the app</a>
+    <a href={REPO_URL}>Source code</a>
+    <a class="name" href={path('/app')}>Open the app</a>
   </header>
   <main>
     <section class="hero">
@@ -33,7 +33,7 @@ const steps = [
       </div>
       <div class="pitch wide">
         <p>Live captions for streamers, in 75 languages. They run in your browser and appear in OBS as you speak. Free and open source.</p>
-        <a class="button main" href="/app">Start captions</a>
+        <a class="button main" href={path('/app')}>Start captions</a>
       </div>
     </section>
 
@@ -59,7 +59,7 @@ const steps = [
 
     <section class="wide gap">
       <h2>Your voice never leaves your computer</h2>
-      <p class="after soft">Speech becomes text inside your browser. Only the text travels to OBS, and nothing is stored.</p>
+      <p class="after soft">Speech becomes text inside your browser, and the text goes straight to OBS on the same machine. There is no server in between.</p>
       <div class="path">
         <span class="node">Microphone</span>
         <canvas id="voice" aria-hidden="true"></canvas>
@@ -84,8 +84,8 @@ const steps = [
     </section>
   </main>
   <footer class="wide">
-    <p class="soft">Open source, built on <a href="https://github.com/dkaraush/tinyasr">TinyASR</a>. No account needed.</p>
-    <a class="button main" href="/app">Start captions</a>
+    <p class="soft"><a href={REPO_URL}>Open source</a>, built on <a href="https://github.com/dkaraush/tinyasr">TinyASR</a>. No account needed.</p>
+    <a class="button main" href={path('/app')}>Start captions</a>
   </footer>
 </Page>
 <script>import '../scripts/home';</script>

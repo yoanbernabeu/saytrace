@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { launch, serve, skip } from './chrome.ts';
+import { fakeObs } from './fake-obs.ts';
 
 const french = "(() => { const s = [...document.querySelectorAll('[data-field=lang]')].find((e) => e.offsetWidth); s.value = 'fr'; s.dispatchEvent(new Event('change')); return true; })()";
+const fill = (name: string, value: string | number) => `(() => { [...document.querySelectorAll('[name=${name}]')].find((e) => e.offsetWidth).value = ${JSON.stringify(String(value))}; return true; })()`;
 
 test('from the first visit to captions in OBS', { skip, timeout: 90_000 }, async (t) => {
-  const { base } = await serve(t), { page, errors } = await launch(t);
-  const app = await page(base);
+  const { base } = await serve(t), { page, errors } = await launch(t), password = randomUUID();
+  let obs = await fakeObs(password);
+  obs.platform = 'macos';
+  t.after(() => obs.close());
+  const app = await page(`${base}/`);
   await app.see('Say it.'); await app.shot('home');
   await app.click('Start captions');
 
@@ -17,15 +23,26 @@ test('from the first visit to captions in OBS', { skip, timeout: 90_000 }, async
   await app.see('Say something');
   await app.until("document.getElementById('heard').textContent.length > 25"); await app.shot('setup-2');
   await app.click('Looks right');
-  await app.see('Waiting for OBS'); await app.shot('setup-3');
 
-  // The clipboard is off limits in this browser: the link shows up instead.
-  await app.run("navigator.clipboard.writeText = () => Promise.reject(new Error('refused'))");
-  await app.click('Copy link');
-  const link = await app.until("[...document.querySelectorAll('.link')].find((e) => e.offsetWidth)?.value");
-  assert.match(link, /\/overlay#[\w-]{22}$/);
-  let overlay = await page(link);
-  await app.see('You are ready to go live');
+  await app.run(fill('port', obs.port)); await app.run(fill('password', 'nope'));
+  await app.click('Connect OBS');
+  await app.see('Wrong password'); await app.shot('setup-3');
+  await app.run(fill('password', password));
+  await app.click('Connect OBS');
+  // On a Mac, the first browser source only works after a restart of OBS.
+  await app.see('Quit OBS and open it again'); await app.shot('setup-restart');
+  const first = obs;
+  await obs.close();
+  obs = Object.assign(await fakeObs(password, first.port), { inputs: first.inputs, scenes: first.scenes });
+  await app.see('You are ready to go live'); await app.shot('setup-4');
+  const [[name, source]] = obs.inputs;
+  assert.deepEqual(source, { kind: 'browser_source', settings: { url: `${base}/overlay`, width: 2560, height: 1440 } });
+  assert.deepEqual(obs.scenes, { Game: [name], Chat: [] });
+
+  // A real overlay page receives what OBS would raise in it.
+  const overlay = await page(source.settings.url);
+  const forward = (event: string, detail: object) => { overlay.run(`dispatchEvent(new CustomEvent(${JSON.stringify(event)}, { detail: ${JSON.stringify(detail)} }))`); };
+  obs.onEvent = forward;
   await app.click('Open captions');
   await app.see('Live, OBS connected');
   await app.click('Outline');
@@ -33,13 +50,24 @@ test('from the first visit to captions in OBS', { skip, timeout: 90_000 }, async
   await overlay.until("document.body.innerText.includes('abonnement') && !document.querySelector('.is-hidden')", 25_000);
   assert.match(await app.run("document.getElementById('preview').innerText"), /abonnement/);
   await app.shot('console'); await overlay.shot('overlay', 1920, 1080);
-  await app.click('Box');
 
-  await overlay.close();
+  // Same source in a second scene, not a copy of it.
+  obs.scene = 'Chat';
+  await app.click('Add to current scene');
+  for (const end = Date.now() + 3000; !obs.scenes.Chat.length && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual([obs.scenes.Chat, obs.inputs.size], [[name], 1]);
+
+  // OBS restarts: the app says so, then reconnects by itself.
+  const { port, inputs } = obs;
+  await obs.close();
   await app.see('OBS is disconnected', 8000); await app.shot('console-obs');
-  overlay = await page(link);
+  obs = Object.assign(await fakeObs(password, port), { inputs, onEvent: forward });
   await app.until("document.getElementById('problem').hidden");
-  await overlay.until("document.querySelector('[data-theme=box]')"); // a late overlay gets the current look
+  await app.see('Live, OBS connected');
+  obs.inputs.clear(); obs.changed(); // the user deletes the source
+  await app.see('Live, captions not in OBS yet');
+  await app.click('Add to current scene');
+  await app.see('Live, OBS connected');
 
   // Changing a setting restarts the recognition without stopping the captions.
   await app.run(french);
@@ -55,5 +83,5 @@ test('from the first visit to captions in OBS', { skip, timeout: 90_000 }, async
   const second = await page(`${base}/app`);
   await app.see('Captions moved to another tab');
   assert.equal(await second.run("document.getElementById('problem').hidden"), true);
-  assert.deepEqual(errors, []);
+  assert.deepEqual(errors.filter((e) => !e.includes('ERR_CONNECTION_REFUSED')), []);
 });

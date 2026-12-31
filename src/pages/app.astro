@@ -1,7 +1,8 @@
 ---
 import Page from '../layouts/Page.astro';
 import '../styles/captions.css';
-import { NAME } from '../config';
+import ObsForm from '../components/ObsForm.astro';
+import { NAME, path } from '../config';
 import { languages } from '../lib/languages';
 
 const steps = ['Microphone', 'Download', 'Voice check', 'OBS'];
@@ -12,7 +13,7 @@ const positions = [['top', 'Top'], ['bottom', 'Bottom']];
   <noscript><p class="noscript">Captions need JavaScript, because speech is recognized in your browser.</p></noscript>
 
   <div id="setup" class="setup" hidden>
-    <header><a href="/">{NAME}</a><span class="soft">Audio stays on this computer</span></header>
+    <header><a href={path('/')}>{NAME}</a><span class="soft">Audio stays on this computer</span></header>
     <main>
       <div id="setup-problem"></div>
       <section data-step="0">
@@ -41,11 +42,11 @@ const positions = [['top', 'Top'], ['bottom', 'Bottom']];
       <section data-step="3" hidden>
         <h1 id="obs-title"></h1>
         <ol class="todo">
-          <li>1. Copy your overlay link. <button data-copy class="button small" type="button">Copy link</button><input class="link" aria-label="Overlay link" readonly hidden></li>
-          <li>2. In OBS, add a source and choose Browser.</li>
-          <li>3. Paste the link, then set the width to 1920 and the height to 1080.</li>
+          <li>1. In OBS, open the Tools menu, then WebSocket Server Settings.</li>
+          <li>2. Check Enable WebSocket server, and copy the password from Show Connect Info.</li>
+          <li>3. Paste it here. If your browser asks to reach apps on this device, choose Allow.</li>
         </ol>
-        <p id="obs-status" class="obs" role="status"></p>
+        <ObsForm />
         <button id="finish" class="button" type="button"></button>
       </section>
     </main>
@@ -54,7 +55,7 @@ const positions = [['top', 'Top'], ['bottom', 'Bottom']];
 
   <div id="console" class="console" hidden>
     <header>
-      <h1><a href="/">{NAME}</a></h1>
+      <h1><a href={path('/')}>{NAME}</a></h1>
       <p id="status" class="status" role="status"></p>
       <span class="soft push">Audio stays on this computer</span>
       <button id="toggle" class="button main small" type="button"></button>
@@ -77,8 +78,7 @@ const positions = [['top', 'Top'], ['bottom', 'Bottom']];
         </section>
         <section>
           <h2>OBS</h2>
-          <p class="soft">Add this link as a browser source, 1920&nbsp;×&nbsp;1080.</p>
-          <button data-copy class="button small" type="button">Copy overlay link</button><input class="link" aria-label="Overlay link" readonly hidden>
+          <ObsForm />
         </section>
       </aside>
     </main>
@@ -112,12 +112,7 @@ const positions = [['top', 'Top'], ['bottom', 'Bottom']];
   .heard:global([data-state=waiting]) { color: #92949b; }
   .heard:global([data-state=open]) { color: var(--voice); }
   .todo { display: grid; gap: 18px; font-size: 19px; }
-  .todo li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
-  .todo .button { min-height: 46px; font-size: 17px; }
-  .obs { display: flex; align-items: center; gap: 12px; font-size: 19px; color: var(--soft); }
-  .obs::before, .status::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #6b6d73; }
-  .obs:global([data-on=true]) { color: var(--text); }
-  .obs:global([data-on=true])::before { background: var(--voice); }
+  .setup :global(.obs-form) { font-size: 17px; max-width: 560px; }
   .progress { display: flex; border-top: 1px solid var(--line); background: var(--panel); }
   .progress li { flex: 1 1 0; min-width: 0; border-left: 1px solid #36383d; color: #92949b; font-weight: 500; }
   .progress li:first-child { border-left: 0; }
@@ -129,6 +124,7 @@ const positions = [['top', 'Top'], ['bottom', 'Bottom']];
   .console { min-height: 100vh; display: flex; flex-direction: column; font-size: 14px; line-height: 1.4; }
   .console header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
   .console h1 { font-size: 15px; }
+  .status::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #6b6d73; }
   .status { display: flex; align-items: center; gap: 8px; color: var(--soft); }
   .status:global([data-live=true])::before { background: var(--live); }
   .push { margin-left: auto; }

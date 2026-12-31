@@ -1,9 +1,11 @@
 import { LANGUAGES } from './packs.ts';
 
 const names = new Intl.DisplayNames(['en'], { type: 'language' });
+/** Missing from the browsers' own lists. */
+const OTHERS: Record<string, string> = { afb: 'Arabic (Gulf)', apc: 'Arabic (Levant)' };
 export interface Language { tag: string; name: string; engine: string; pack: string }
 export const languages: Language[] = LANGUAGES
-  .map(([tag, engine, pack]) => ({ tag, engine, pack, name: names.of(tag) ?? tag }))
+  .map(([tag, engine, pack]) => ({ tag, engine, pack, name: OTHERS[tag] ?? names.of(tag) ?? tag }))
   .sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
 export const findLanguage = (tag: string | undefined) => languages.find((l) => l.tag === tag);

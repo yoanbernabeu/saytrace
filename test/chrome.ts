@@ -2,36 +2,44 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, isAbsolute, join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
-import { createServer } from '../server/server.ts';
 
 const CHROME = process.env.CHROME ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync) ?? '';
 export const skip = !existsSync(CHROME) && 'Chrome not found';
 export const dist = process.env.DIST ?? fileURLToPath(new URL('../dist-test', import.meta.url));
 
+const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };
+
+/** Serves the site from a subfolder, like GitHub Pages, and the models next to it. */
 export async function serve(t: TestContext) {
-  const server = createServer(dist).listen(0, '127.0.0.1');
+  const network = { modelsDown: false }; // lets a test cut the downloads
+  const server = createServer(async (req, res) => {
+    const path = new URL(req.url!, 'http://x').pathname;
+    if (network.modelsDown && path.endsWith('.tzf.gz')) return res.destroy();
+    let file = path.startsWith('/models/') ? join(dist, '..', path) : join(dist, path.replace(/^\/saytrace\/?/, '/').replace(/\/$/, '/index'));
+    if (!extname(file)) file += '.html';
+    const body = path.startsWith('/models/') || path.startsWith('/saytrace') ? await readFile(file).catch(() => null) : null;
+    if (body) res.writeHead(200, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Content-Length': body.length }).end(body);
+    else res.writeHead(404).end();
+  }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => { server.closeAllConnections(); server.close(); });
-  // Lets a test cut the model downloads.
-  const network = { modelsDown: false }, [handle] = server.listeners('request') as ((req: IncomingMessage, res: ServerResponse) => void)[];
-  server.removeAllListeners('request');
-  server.on('request', (req, res) => (network.modelsDown && req.url!.endsWith('.tzf.gz') ? res.destroy() : handle(req, res)));
-  return { base: `http://localhost:${(server.address() as { port: number }).port}`, network };
+  return { base: `http://localhost:${(server.address() as { port: number }).port}/saytrace`, network };
 }
 
-export async function launch(t: TestContext, { mic = 'fr.wav' as string | null, allow = true } = {}) {
+export async function launch(t: TestContext, { mic = 'fr.wav', allow = true } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'saytrace-'));
-  const wav = mic && fileURLToPath(new URL(`fixtures/${mic}`, import.meta.url));
+  const wav = isAbsolute(mic) ? mic : fileURLToPath(new URL(`fixtures/${mic}`, import.meta.url));
   const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1440,900',
     '--disable-features=AudioServiceSandbox', // otherwise Chrome cannot read the fake microphone's file (silence)
-    '--use-fake-device-for-media-stream', ...(allow ? ['--use-fake-ui-for-media-stream'] : ['--deny-permission-prompts']), ...(wav ? [`--use-file-for-fake-audio-capture=${wav}`] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--use-fake-device-for-media-stream', ...(allow ? ['--use-fake-ui-for-media-stream'] : ['--deny-permission-prompts']), `--use-file-for-fake-audio-capture=${wav}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   let log = '', n = 0;
   const endpoint = await new Promise<string>((resolve) => chrome.stderr.on('data', (d) => { log += d; const m = log.match(/ws:\/\/127\S+/); if (m) resolve(m[0]); }));
   const cdp = new WebSocket(endpoint);

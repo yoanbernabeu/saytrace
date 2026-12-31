@@ -1,0 +1,27 @@
+name: Something is broken
+description: Captions stop, do not reach OBS, or the page misbehaves.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get? Screenshots help.
+    validations: { required: true }
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Chrome 148 on Windows 11
+    validations: { required: true }
+  - type: input
+    id: obs
+    attributes:
+      label: OBS version
+      placeholder: "33.0.3"
+  - type: textarea
+    id: console
+    attributes:
+      label: Messages from the browser console
+      description: Press F12 and open the Console tab. Remove anything private.
+      render: text

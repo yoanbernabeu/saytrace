@@ -7,6 +7,7 @@ import { NAME } from '../config';
 <html lang="en">
   <head>
     <meta charset="utf-8">
+    <!-- No Content-Security-Policy here: OBS adds the custom CSS of the source inline, and delivers events with an eval. -->
     <meta name="robots" content="noindex">
     <title>{NAME} overlay</title>
   </head>
@@ -17,16 +18,13 @@ import { NAME } from '../config';
   #stage { position: fixed; inset: 0; container-type: inline-size; }
 </style>
 <script>
-  import { CaptionView } from '../lib/captions';
-  import { connect } from '../lib/relay';
+  import { CaptionView, EVENT, type CaptionEvent } from '../lib/captions';
 
   const view = new CaptionView(document.getElementById('captions')!);
-  connect({ type: 'watch', room: location.hash.slice(1) }, {
-    message(m) {
-      if (m.type === 'style') view.setStyle(m.style);
-      else if (m.type === 'captions') view.show(m.blocks);
-      else if (m.type === 'clear') view.hide();
-    },
-    down: () => view.hide(),
+  // OBS turns the app's messages into DOM events, for every browser source.
+  addEventListener(EVENT, (e) => {
+    const { style, blocks }: Partial<CaptionEvent> = JSON.parse((e as CustomEvent).detail.json);
+    view.setStyle(style);
+    if (blocks) view.show(blocks);
   });
 </script>
