@@ -13,6 +13,8 @@ import WebSocket from 'ws';
 
 const CHROME = process.env.CHROME ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync) ?? '';
 export const skip = !existsSync(CHROME) && 'Chrome not found';
+/** Picks French, the only model the tests need. */
+export const french = "(() => { const s = [...document.querySelectorAll('[data-field=lang]')].find((e) => e.offsetWidth); s.value = 'fr'; s.dispatchEvent(new Event('change')); return true; })()";
 export const dist = process.env.DIST ?? fileURLToPath(new URL('../dist-test', import.meta.url));
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.wasm': 'application/wasm' };

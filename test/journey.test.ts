@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { launch, serve, skip } from './chrome.ts';
+import { french, launch, serve, skip } from './chrome.ts';
 import { fakeObs } from './fake-obs.ts';
 
-const french = "(() => { const s = [...document.querySelectorAll('[data-field=lang]')].find((e) => e.offsetWidth); s.value = 'fr'; s.dispatchEvent(new Event('change')); return true; })()";
 const fill = (name: string, value: string | number) => `(() => { [...document.querySelectorAll('[name=${name}]')].find((e) => e.offsetWidth).value = ${JSON.stringify(String(value))}; return true; })()`;
 
 test('from the first visit to captions in OBS', { skip, timeout: 90_000 }, async (t) => {

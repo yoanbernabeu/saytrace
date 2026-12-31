@@ -1,9 +1,11 @@
 import { test } from 'node:test';
-import { launch, serve, skip } from './chrome.ts';
+import { french, launch, serve, skip } from './chrome.ts';
 
 test('interrupted download, then a silent microphone', { skip, timeout: 60_000 }, async (t) => {
   const { base, network } = await serve(t), app = await (await launch(t, { mic: 'silence.wav' })).page(`${base}/app`);
   network.modelsDown = true;
+  await app.see('Which language');
+  await app.run(french);
   await app.click('Allow microphone');
   await app.see('The download stopped'); await app.shot('problem-download');
   network.modelsDown = false;
