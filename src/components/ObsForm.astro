@@ -1,21 +1,31 @@
 ---
 // Used by the first launch and by the settings.
+interface Props { /** Offers the illustrated steps. */ help?: boolean }
+const { help } = Astro.props;
 ---
 <form class="obs-form">
   <div class="obs-access">
-    <label class="password">Password<input class="input" name="password" type="password" autocomplete="off"></label>
-    <label class="port">Port<input class="input" name="port" inputmode="numeric" pattern="[0-9]+" required></label>
+    <label>Password from OBS<input class="input" name="password" type="password" autocomplete="off"></label>
+    <details>
+      <summary>Use another port</summary>
+      <label>Server port in OBS, usually 4455<input class="input" name="port" inputmode="numeric" pattern="[0-9]+" required></label>
+    </details>
   </div>
   <p class="obs-text" role="status"></p>
-  <button class="button small"></button>
+  <div class="obs-buttons">
+    <button class="button small obs-connect"></button>
+    {help && <button class="button small obs-help" type="button">Show me how</button>}
+  </div>
 </form>
 <style>
   .obs-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: 100%; }
-  .obs-access { display: flex; gap: 10px; width: 100%; }
+  .obs-access { display: grid; gap: 10px; width: 100%; }
   label { display: grid; gap: 6px; color: var(--soft); }
-  .password { flex: 1; min-width: 0; }
-  .port { width: 76px; }
   .input { color: var(--text); }
+  summary { width: fit-content; color: var(--soft); font-size: 14px; cursor: pointer; }
+  summary:hover { color: var(--text); }
+  details label { margin-top: 10px; }
   .obs-text { color: var(--soft); }
   .obs-text:global([data-on=true]) { color: var(--voice); }
+  .obs-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { Transcript } from '../src/lib/captions.ts';
 import { guessLanguage } from '../src/lib/languages.ts';
+import { obsLabels } from '../src/lib/obs-labels.ts';
 import { Engine } from '../src/lib/engine.ts';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
@@ -53,4 +54,10 @@ test('guesses the language of the browser', () => {
   assert.equal(guessLanguage(['zh-TW']).tag, 'zh-Hant');
   assert.equal(guessLanguage(['xx', 'pt-BR']).tag, 'pt');
   assert.equal(guessLanguage([]).tag, 'en');
+});
+
+test('names the buttons of OBS in the language of the browser', () => {
+  assert.equal(obsLabels('fr-CA').labels[2], 'Activer le serveur WebSocket');
+  assert.equal(obsLabels('pt').lang, 'pt-BR');
+  for (const tag of ['en-GB', 'xx']) assert.equal(obsLabels(tag).labels[0], 'Tools');
 });

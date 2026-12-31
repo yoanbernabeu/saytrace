@@ -2,6 +2,7 @@
 import Page from '../layouts/Page.astro';
 import '../styles/captions.css';
 import ObsForm from '../components/ObsForm.astro';
+import ObsGuide from '../components/ObsGuide.astro';
 import { NAME, path } from '../config';
 import { languages } from '../lib/languages';
 
@@ -41,11 +42,7 @@ const positions = [['top', 'Top'], ['bottom', 'Bottom']];
       </section>
       <section data-step="3" hidden>
         <h1 id="obs-title"></h1>
-        <ol class="todo">
-          <li>1. In OBS, open the Tools menu, then WebSocket Server Settings.</li>
-          <li>2. Check Enable WebSocket server, and copy the password from Show Connect Info.</li>
-          <li>3. Paste it here. If your browser asks to reach apps on this device, choose Allow.</li>
-        </ol>
+        <ObsGuide />
         <ObsForm />
         <button id="finish" class="button" type="button"></button>
       </section>
@@ -78,7 +75,7 @@ const positions = [['top', 'Top'], ['bottom', 'Bottom']];
         </section>
         <section>
           <h2>OBS</h2>
-          <ObsForm />
+          <ObsForm help />
         </section>
       </aside>
     </main>
@@ -111,7 +108,11 @@ const positions = [['top', 'Top'], ['bottom', 'Bottom']];
   .heard { min-height: 2.8em; font-size: clamp(24px, 2.6vw, 34px); line-height: 1.4; font-weight: 600; }
   .heard:global([data-state=waiting]) { color: #92949b; }
   .heard:global([data-state=open]) { color: var(--voice); }
-  .todo { display: grid; gap: 18px; font-size: 19px; }
+  .setup main > section[data-step="3"] { gap: 20px; max-width: 1180px; }
+  .setup main:has(> section[data-step="3"]:not([hidden])) { padding-block: 8px 24px; }
+  .setup :global(.obs-connect) { min-height: 52px; padding: 0 24px; font-size: 17px; }
+  #finish:not(:global(.main)) { min-height: 32px; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 500; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }
+  #finish:not(:global(.main)):hover { color: var(--text); }
   .setup :global(.obs-form) { font-size: 17px; max-width: 560px; }
   .progress { display: flex; border-top: 1px solid var(--line); background: var(--panel); }
   .progress li { flex: 1 1 0; min-width: 0; border-left: 1px solid #36383d; color: #92949b; font-weight: 500; }

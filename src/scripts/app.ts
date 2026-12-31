@@ -5,6 +5,7 @@ import { CaptionView, EVENT, HIDE_AFTER, Transcript, cleanStyle, type CaptionEve
 import type { AsrEvent } from '../lib/engine';
 import { findLanguage, guessLanguage } from '../lib/languages';
 import { MicError, listMics, openMic, type Mic } from '../lib/mic';
+import { obsLabels } from '../lib/obs-labels';
 import { Obs, type ObsState, type Presence } from '../lib/obs';
 import { PACKS } from '../lib/packs';
 import { AMBER, EDGE, GREY, WHITE, line, open, wave } from './draw';
@@ -28,7 +29,8 @@ function load(): Settings {
   };
 }
 const settings = load();
-const save = () => localStorage.setItem('saytrace', JSON.stringify(settings));
+let done = settings.ready;
+const save = () => localStorage.setItem('saytrace', JSON.stringify({ ...settings, ready: done }));
 save();
 
 // --- State ---
@@ -60,7 +62,7 @@ function render() {
   $('heard').dataset.state = !words ? 'waiting' : transcript.settled ? 'final' : 'open';
   $<HTMLButtonElement>('right').disabled = !words;
   const connected = obsState === 'on' && presence === 'yes';
-  $('obs-title').textContent = connected ? 'You are ready to go live' : 'Put captions on your stream';
+  $('obs-title').textContent = connected ? 'You are ready to go live' : presence === 'restart' ? 'Restart OBS once' : 'Let Saytrace into OBS';
   $('finish').textContent = connected ? 'Open captions' : 'Do this later';
   $('finish').classList.toggle('main', connected);
   renderObs(connected);
@@ -217,11 +219,24 @@ function frame(now = 0) {
 }
 
 // --- OBS ---
+// The guide names menus and buttons as this person sees them in OBS.
+const { lang: obsLang, labels: [tools, serverSettings, enable, showInfo, serverPassword, copyLabel, apply] } = obsLabels(navigator.language);
+const names: Record<string, string> = { tools, settings: serverSettings, enable, show: showInfo, password: serverPassword, copy: copyLabel, apply };
+for (const el of all('[data-obs]')) { el.textContent = names[el.dataset.obs!]; el.lang = obsLang; }
+
+/** The browser itself refuses to reach OBS. Asked for by Chrome and Edge only. */
+let refused = false;
+async function checkAccess() {
+  const states = await Promise.all(['loopback-network', 'local-network-access'].map((name) => navigator.permissions.query({ name: name as PermissionName }).then((p) => p.state, () => '')));
+  refused = states.find(Boolean) === 'denied';
+  render();
+}
+
 const OBS_TEXT: Record<ObsState, string> = {
-  off: 'Captions will be added to the scene you are on.',
-  connecting: 'Connecting…',
-  password: 'Wrong password. Copy it again from Show Connect Info.',
-  unreachable: 'OBS did not answer. Check that it is open, that its WebSocket server is on, and that your browser lets this site reach apps on this device.',
+  off: 'Saytrace then adds the captions to the scene open in OBS.',
+  connecting: 'Connecting… If your browser asks for access to apps on this device, choose Allow.',
+  password: 'This is not the right password. Copy it again from OBS, with the button next to it.',
+  unreachable: `OBS did not answer. Check that it is open and that “${enable}” is checked, then try again.`,
   on: '',
 };
 const forms = all<HTMLFormElement>('.obs-form');
@@ -235,16 +250,20 @@ const obs = new Obs(new URL(path('/overlay'), location.origin).href, (state, now
     solved('obs'); send();
   } else if (lost) obsTimer = setTimeout(() => { if (settings.ready && isLive() && !problem) report('obs'); }, 4000);
   render();
+  if (state === 'unreachable') checkAccess();
 });
 const isLive = () => state === 'live';
 const send = (blocks?: string[]) => obs.emit(EVENT, { style: settings.style, blocks } satisfies CaptionEvent);
 
 function renderObs(connected: boolean) {
   const on = obsState === 'on';
+  $('obs-guide').hidden = on;
   for (const form of forms) {
     form.querySelector<HTMLElement>('.obs-access')!.hidden = on;
-    const text = connected ? 'Captions are in OBS.' : presence === 'restart' ? 'Captions are in your scene. Quit OBS and open it again, just this once, to show them.' : on ? 'OBS is connected, without captions yet.' : OBS_TEXT[obsState];
-    const status = form.querySelector<HTMLElement>('.obs-text')!, button = form.querySelector('button')!;
+    const help = form.querySelector<HTMLElement>('.obs-help');
+    if (help) help.hidden = on;
+    const text = connected ? 'Captions are in OBS.' : presence === 'restart' ? 'Captions are in your scene. Quit OBS and open it again, just this once, to show them.' : on ? 'OBS is connected, without captions yet.' : obsState === 'unreachable' && refused ? 'Your browser blocks access to OBS. Click the icon to the left of the address bar, allow access to apps on this device, then try again.' : OBS_TEXT[obsState];
+    const status = form.querySelector<HTMLElement>('.obs-text')!, button = form.querySelector<HTMLButtonElement>('.obs-connect')!;
     if (status.textContent !== text) status.textContent = text;
     status.dataset.on = String(connected);
     button.textContent = on ? 'Add to current scene' : 'Connect OBS';
@@ -256,6 +275,8 @@ function renderObs(connected: boolean) {
 
 for (const form of forms) {
   const password = form.elements.namedItem('password') as HTMLInputElement, port = form.elements.namedItem('port') as HTMLInputElement;
+  const help = form.querySelector<HTMLElement>('.obs-help');
+  if (help) help.onclick = () => { step = OBS_STEP; settings.ready = false; render(); }; // not saved: only a detour
   password.value = settings.obs.password; port.value = String(settings.obs.port);
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -309,7 +330,7 @@ $('allow').onclick = start;
 $('toggle').onclick = () => (state === 'live' ? stop() : start());
 $('right').onclick = () => { step = OBS_STEP; render(); };
 $('again').onclick = () => { transcript.clear(); check = []; if (state === 'live') render(); else start(); };
-$('finish').onclick = () => { settings.ready = true; save(); render(); timeline.paint(); };
+$('finish').onclick = () => { settings.ready = done = true; save(); render(); timeline.paint(); };
 
 const problemButton = $('problem').querySelector('button')!;
 problemButton.onclick = () => {

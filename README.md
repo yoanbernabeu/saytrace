@@ -31,8 +31,10 @@ They run in your browser and appear in OBS as you speak.
 You need OBS 28 or later, on the same computer as your browser.
 
 1. Open [Saytrace](https://yoanbernabeu.github.io/saytrace/), pick your language and allow the microphone. The first time, your browser downloads about 35 MB.
-2. In OBS, open **Tools > WebSocket Server Settings**, check **Enable WebSocket server**, and copy the password from **Show Connect Info**.
-3. Paste it into Saytrace and select **Connect OBS**. Captions are added to the scene you are on. On a Mac, OBS may need to be restarted once: Saytrace tells you.
+2. In OBS, open **Tools > WebSocket Server Settings**, check **Enable WebSocket server** and select **Apply**. Then select **Show Connect Info** and copy the **Server Password**. It lets Saytrace send captions to OBS, and never leaves your computer.
+3. Paste it into Saytrace and select **Connect OBS**. If your browser asks for access to apps on this device, choose **Allow**. Captions are added to the scene you are on.
+
+You only do this once. On a Mac, OBS may also need to be restarted the first time: Saytrace tells you.
 
 Keep the tab open while you stream. It can stay in the background.
 

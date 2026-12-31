@@ -23,9 +23,11 @@ test('from the first visit to captions in OBS', { skip, timeout: 90_000 }, async
   await app.until("document.getElementById('heard').textContent.length > 25"); await app.shot('setup-2');
   await app.click('Looks right');
 
+  await app.see('Let Saytrace into OBS'); await app.shot('setup-3');
+  await app.run("document.querySelectorAll('.obs-form details').forEach((d) => { d.open = true; })");
   await app.run(fill('port', obs.port)); await app.run(fill('password', 'nope'));
   await app.click('Connect OBS');
-  await app.see('Wrong password'); await app.shot('setup-3');
+  await app.see('This is not the right password');
   await app.run(fill('password', password));
   await app.click('Connect OBS');
   // On a Mac, the first browser source only works after a restart of OBS.
@@ -66,6 +68,14 @@ test('from the first visit to captions in OBS', { skip, timeout: 90_000 }, async
   obs.inputs.clear(); obs.changed(); // the user deletes the source
   await app.see('Live, captions not in OBS yet');
   await app.click('Add to current scene');
+  await app.see('Live, OBS connected');
+
+  // The illustrated steps stay within reach, and going back to them is not a new first launch.
+  await obs.close();
+  await app.click('Show me how');
+  await app.see('Let Saytrace into OBS');
+  obs = Object.assign(await fakeObs(password, port), { inputs: obs.inputs, onEvent: forward });
+  await app.click('Open captions');
   await app.see('Live, OBS connected');
 
   // Changing a setting restarts the recognition without stopping the captions.
