@@ -221,7 +221,7 @@ const OBS_TEXT: Record<ObsState, string> = {
   off: 'Captions will be added to the scene you are on.',
   connecting: 'Connecting…',
   password: 'Wrong password. Copy it again from Show Connect Info.',
-  unreachable: 'OBS did not answer. Check that it is open and its WebSocket server is on.',
+  unreachable: 'OBS did not answer. Check that it is open, that its WebSocket server is on, and that your browser lets this site reach apps on this device.',
   on: '',
 };
 const forms = all<HTMLFormElement>('.obs-form');
