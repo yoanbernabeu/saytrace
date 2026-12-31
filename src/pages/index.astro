@@ -1,0 +1,148 @@
+---
+import Page from '../layouts/Page.astro';
+import { NAME, REPO_URL } from '../config';
+
+const headline = ['Say', 'it.', 'They', 'read', 'it.'];
+const phrases = [
+  ['en', 'English', 'Thanks for watching, see you tomorrow.'],
+  ['es', 'Spanish', 'Gracias por vernos, hasta mañana.'],
+  ['ja', 'Japanese', '見てくれてありがとう、また明日。'],
+  ['ar', 'Arabic', 'شكرًا على المشاهدة، إلى الغد.'],
+  ['fr', 'French', 'Merci d’avoir regardé, à demain.'],
+  ['hi', 'Hindi', 'देखने के लिए धन्यवाद, कल मिलते हैं।'],
+  ['ko', 'Korean', '봐주셔서 감사합니다, 내일 봐요.'],
+  ['pt', 'Portuguese', 'Obrigado por assistir, até amanhã.'],
+];
+const steps = [
+  ['Allow the microphone', 'Pick your language and start. The first time, your browser downloads about 35 MB.'],
+  ['Copy the overlay link', 'It is yours alone, and stays the same from one stream to the next.'],
+  ['Paste it into OBS', 'Add a browser source, 1920 by 1080. Captions appear as you speak.'],
+];
+---
+<Page description="Live captions for streamers, in 75 languages. They run in your browser and appear in OBS as you speak. Free and open source.">
+  <header class="wide top">
+    <span class="name">{NAME}</span>
+    {REPO_URL && <a href={REPO_URL}>Source code</a>}
+    <a class="name" href="/app">Open the app</a>
+  </header>
+  <main>
+    <section class="hero">
+      <div class="take wide">
+        <canvas id="hero" aria-hidden="true"></canvas>
+        <h1>{headline.map((w) => <><span class="word">{w === 'They' ? <><span class="t">T</span>hey</> : w}</span>{' '}</>)}</h1>
+      </div>
+      <div class="pitch wide">
+        <p>Live captions for streamers, in 75 languages. They run in your browser and appear in OBS as you speak. Free and open source.</p>
+        <a class="button main" href="/app">Start captions</a>
+      </div>
+    </section>
+
+    <section class="wide" aria-label="Captions on a stream">
+      <div class="stream">
+        <canvas id="scene" width="1600" height="900" aria-hidden="true"></canvas>
+        <p id="demo" class="demo"><span>He always opens with the left swing, so I roll under it.</span></p>
+        <button id="pause" class="button small" type="button">Pause</button>
+      </div>
+    </section>
+
+    <section class="wide gap split">
+      <div>
+        <h2>It understands your language, and 74 others</h2>
+        <p class="after soft">Choose the one you stream in. Punctuation and capitals are added for you.</p>
+      </div>
+      <ul class="lanes">
+        {phrases.map(([lang, name, text]) => (
+          <li><span class="soft">{name}</span><div><canvas class="lane" aria-hidden="true"></canvas><span lang={lang} dir="auto">{text}</span></div></li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="wide gap">
+      <h2>Your voice never leaves your computer</h2>
+      <p class="after soft">Speech becomes text inside your browser. Only the text travels to OBS, and nothing is stored.</p>
+      <div class="path">
+        <span class="node">Microphone</span>
+        <canvas id="voice" aria-hidden="true"></canvas>
+        <span class="node">Your browser</span>
+        <span class="wire">Hello everyone</span>
+        <span class="node">OBS</span>
+      </div>
+    </section>
+
+    <section class="wide gap">
+      <h2>On your stream in three steps</h2>
+      <ol class="steps">{steps.map(([title, text], i) => <li><h3>{i + 1}. {title}</h3><p class="soft">{text}</p></li>)}</ol>
+    </section>
+
+    <section class="wide gap split last">
+      <h2>Good to know before you go live</h2>
+      <ul class="notes">
+        <li>Keep the tab open while you stream. It can stay in the background.</li>
+        <li>Captions follow one language at a time.</li>
+        <li>Nicknames and game titles can be misheard. Add them to your word list to help.</li>
+      </ul>
+    </section>
+  </main>
+  <footer class="wide">
+    <p class="soft">Open source, built on <a href="https://github.com/dkaraush/tinyasr">TinyASR</a>. No account needed.</p>
+    <a class="button main" href="/app">Start captions</a>
+  </footer>
+</Page>
+<script>import '../scripts/home';</script>
+<style>
+  .wide { padding-inline: clamp(20px, 5vw, 72px); }
+  .soft { color: var(--soft); }
+  main, footer { font-size: 17px; line-height: 1.5; }
+  main { overflow: hidden; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; padding-block: 18px; font-size: 15px; }
+  .top a { padding: 10px 0; text-decoration: none; }
+  .name { font-weight: 600; }
+  .top > :first-child { margin-right: auto; }
+
+  .hero { padding-block: clamp(36px, 6vw, 84px) clamp(56px, 7vw, 104px); }
+  .take { position: relative; padding-block: 18px 30px; border-block: 1px solid var(--line); background: var(--panel); }
+  #hero { position: absolute; inset: 0; width: 100%; height: 100%; }
+  h1 { position: relative; font-size: clamp(54px, 10.6vw, 168px); line-height: 1.06; font-weight: 600; letter-spacing: -.04em; }
+  .word { display: inline-block; padding-top: 1.05em; }
+  .word:global(.next) { color: #5a5c62; }
+  .word:global(.said) { color: var(--voice); }
+  .t { letter-spacing: 0; }
+  .pitch { display: flex; flex-wrap: wrap; align-items: center; gap: 28px 56px; padding-top: 40px; }
+  .pitch p { flex: 1 1 380px; max-width: 34em; font-size: clamp(19px, 1.7vw, 23px); line-height: 1.42; color: var(--soft); }
+
+  .stream { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 760px; overflow: hidden; border-radius: 4px; background: #0d0f12; container-type: inline-size; }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .demo { position: absolute; inset: auto 6% 8%; text-align: center; font-size: max(17px, 3.1cqw); font-weight: 600; line-height: 1.42; }
+  .demo span { padding: .1em .36em; background: rgb(12 13 15 / .86); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .demo span:empty { padding: 0; }
+  #pause { position: absolute; top: 14px; right: 14px; min-height: 44px; }
+
+  .gap { padding-top: clamp(80px, 10vw, 150px); }
+  .last { padding-bottom: clamp(80px, 10vw, 150px); }
+  h2 { font-size: clamp(30px, 3.6vw, 50px); line-height: 1.08; font-weight: 600; letter-spacing: -.035em; text-wrap: balance; }
+  .after { margin-top: 20px; max-width: 60ch; }
+  .split { display: flex; flex-wrap: wrap; gap: 40px 72px; }
+  .split > :first-child { flex: 1 1 300px; }
+  .split .after { max-width: 36ch; }
+  .split > ul { flex: 2.4 1 520px; min-width: 0; }
+
+  .lanes { border-bottom: 1px solid var(--line); }
+  .lanes li { display: grid; grid-template-columns: minmax(84px, 130px) minmax(0, 1fr); align-items: center; border-top: 1px solid var(--line); }
+  .lanes div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 32px; padding: 12px 0; }
+  .lane { flex: 1 1 170px; min-width: 0; height: 44px; }
+  .lanes div span { flex: 2 1 330px; font-size: clamp(17px, 1.5vw, 21px); font-weight: 500; }
+
+  .path { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 44px; }
+  .node { padding: 14px 20px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); font-weight: 600; }
+  #voice { flex: 1 1 140px; min-width: 0; height: 56px; }
+  .wire { flex: 1 1 200px; display: flex; align-items: center; gap: 14px; font-weight: 500; }
+  .wire::before, .wire::after { content: ""; flex: 1; height: 1px; background: #5a5c62; }
+
+  .steps { display: flex; flex-wrap: wrap; gap: 36px 40px; margin-top: 44px; }
+  .steps li { flex: 1 1 260px; padding-top: 18px; border-top: 1px solid #5a5c62; }
+  .steps p { max-width: 38ch; }
+  h3 { margin-bottom: 8px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  .notes { display: grid; gap: 18px; align-content: start; font-size: 19px; }
+  footer { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 40px; padding-block: 36px; border-top: 1px solid var(--line); background: var(--panel); }
+  footer p { margin-right: auto; }
+</style>

@@ -1,0 +1,185 @@
+---
+import Page from '../layouts/Page.astro';
+import '../styles/captions.css';
+import { NAME } from '../config';
+import { languages } from '../lib/languages';
+
+const steps = ['Microphone', 'Download', 'Voice check', 'OBS'];
+const themes = [['box', 'Box'], ['outline', 'Outline'], ['shadow', 'Shadow']];
+const positions = [['top', 'Top'], ['bottom', 'Bottom']];
+---
+<Page title="Captions" description="Start live captions and send them to OBS.">
+  <noscript><p class="noscript">Captions need JavaScript, because speech is recognized in your browser.</p></noscript>
+
+  <div id="setup" class="setup" hidden>
+    <header><a href="/">{NAME}</a><span class="soft">Audio stays on this computer</span></header>
+    <main>
+      <div id="setup-problem"></div>
+      <section data-step="0">
+        <h1>Which language do you stream in?</h1>
+        <p class="lead">Your browser will then ask to use your microphone. Choose Allow.</p>
+        <div class="row">
+          <select data-field="lang" aria-label="Language">{languages.map((l) => <option value={l.tag}>{l.name}</option>)}</select>
+          <button id="allow" class="button main" type="button">Allow microphone</button>
+        </div>
+      </section>
+      <section data-step="1" hidden>
+        <h1>Downloading <span id="download-language"></span></h1>
+        <p class="lead">Your browser keeps it, so next time captions start right away.</p>
+        <p class="amount" id="progress" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100"><span id="done">0</span> of <span id="total">0</span> MB</p>
+      </section>
+      <section data-step="2" hidden>
+        <h1>Say something</h1>
+        <p class="lead">Anything will do. Your words should show up here.</p>
+        <p id="heard" class="heard" dir="auto"></p>
+        <div class="row">
+          <button id="right" class="button main" type="button">Looks right</button>
+          <button id="again" class="button" type="button">Try again</button>
+          <select data-field="mic" aria-label="Microphone"></select>
+        </div>
+      </section>
+      <section data-step="3" hidden>
+        <h1 id="obs-title"></h1>
+        <ol class="todo">
+          <li>1. Copy your overlay link. <button data-copy class="button small" type="button">Copy link</button><input class="link" aria-label="Overlay link" readonly hidden></li>
+          <li>2. In OBS, add a source and choose Browser.</li>
+          <li>3. Paste the link, then set the width to 1920 and the height to 1080.</li>
+        </ol>
+        <p id="obs-status" class="obs" role="status"></p>
+        <button id="finish" class="button" type="button"></button>
+      </section>
+    </main>
+    <ol class="progress" aria-label="Setup steps">{steps.map((s) => <li><canvas aria-hidden="true"></canvas><span>{s}</span></li>)}</ol>
+  </div>
+
+  <div id="console" class="console" hidden>
+    <header>
+      <h1><a href="/">{NAME}</a></h1>
+      <p id="status" class="status" role="status"></p>
+      <span class="soft push">Audio stays on this computer</span>
+      <button id="toggle" class="button main small" type="button"></button>
+    </header>
+    <div id="console-problem"></div>
+    <main>
+      <section class="preview" aria-label="Stream preview"><div class="screen"><canvas id="scene" width="1600" height="900" aria-hidden="true"></canvas><div id="preview"></div></div></section>
+      <aside aria-label="Settings">
+        <section>
+          <h2>Voice</h2>
+          <label class="field">Microphone<select data-field="mic"></select></label>
+          <label class="field">Language<select data-field="lang">{languages.map((l) => <option value={l.tag}>{l.name}</option>)}</select></label>
+          <label class="field tall">Your words<textarea id="words" rows="2" maxlength="600" spellcheck="false" placeholder="Nicknames, game titles"></textarea></label>
+        </section>
+        <section>
+          <h2>Appearance</h2>
+          <div class="segments" role="group" aria-label="Caption style">{themes.map(([value, label]) => <button type="button" data-theme={value}>{label}</button>)}</div>
+          <label class="field size">Size<input id="size" type="range" min="36" max="88" step="2"><output id="size-value"></output></label>
+          <div class="field"><span>Position</span><div class="segments" role="group" aria-label="Position">{positions.map(([value, label]) => <button type="button" data-position={value}>{label}</button>)}</div></div>
+        </section>
+        <section>
+          <h2>OBS</h2>
+          <p class="soft">Add this link as a browser source, 1920&nbsp;×&nbsp;1080.</p>
+          <button data-copy class="button small" type="button">Copy overlay link</button><input class="link" aria-label="Overlay link" readonly hidden>
+        </section>
+      </aside>
+    </main>
+    <canvas id="timeline" role="img" aria-label="Your voice over the last seconds, with each word placed at the moment it was spoken"></canvas>
+  </div>
+
+  <section id="problem" class="problem" role="alert" hidden>
+    <canvas aria-hidden="true"></canvas>
+    <div><h2></h2><p class="soft"></p></div>
+    <button class="button" type="button"></button>
+  </section>
+</Page>
+<script>import '../scripts/app';</script>
+<style>
+  .soft { color: var(--soft); }
+  .noscript { padding: 24px; }
+  header a { font-weight: 600; text-decoration: none; }
+
+  /* --- First launch --- */
+  .setup { min-height: 100vh; display: flex; flex-direction: column; }
+  .setup header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 24px clamp(20px, 5vw, 72px); font-size: 15px; }
+  .setup main { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 48px; padding: 40px clamp(20px, 5vw, 72px); }
+  .setup main > section { display: flex; flex-direction: column; align-items: flex-start; gap: 26px; width: 100%; max-width: 820px; }
+  .setup h1 { font-size: clamp(34px, 4.6vw, 62px); line-height: 1.04; font-weight: 600; letter-spacing: -.04em; text-wrap: balance; }
+  .lead { max-width: 46ch; font-size: 19px; line-height: 1.5; color: var(--soft); }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; max-width: 100%; }
+  .row select { width: 260px; max-width: 100%; min-height: 52px; font-size: 17px; }
+  .amount { font-size: 26px; font-weight: 600; }
+  #done { color: var(--voice); }
+  .heard { min-height: 2.8em; font-size: clamp(24px, 2.6vw, 34px); line-height: 1.4; font-weight: 600; }
+  .heard:global([data-state=waiting]) { color: #92949b; }
+  .heard:global([data-state=open]) { color: var(--voice); }
+  .todo { display: grid; gap: 18px; font-size: 19px; }
+  .todo li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+  .todo .button { min-height: 46px; font-size: 17px; }
+  .obs { display: flex; align-items: center; gap: 12px; font-size: 19px; color: var(--soft); }
+  .obs::before, .status::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #6b6d73; }
+  .obs:global([data-on=true]) { color: var(--text); }
+  .obs:global([data-on=true])::before { background: var(--voice); }
+  .progress { display: flex; border-top: 1px solid var(--line); background: var(--panel); }
+  .progress li { flex: 1 1 0; min-width: 0; border-left: 1px solid #36383d; color: #92949b; font-weight: 500; }
+  .progress li:first-child { border-left: 0; }
+  .progress li:global(.reached) { color: var(--text); }
+  .progress canvas { width: 100%; height: clamp(84px, 13vh, 130px); }
+  .progress span { display: block; padding: 0 12px 20px; font-size: clamp(12px, 1.2vw, 16px); }
+
+  /* --- Console --- */
+  .console { min-height: 100vh; display: flex; flex-direction: column; font-size: 14px; line-height: 1.4; }
+  .console header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+  .console h1 { font-size: 15px; }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--soft); }
+  .status:global([data-live=true])::before { background: var(--live); }
+  .push { margin-left: auto; }
+  #toggle { min-width: 128px; }
+  .console main { flex: 1; display: flex; flex-wrap: wrap; }
+  .preview { flex: 999 1 560px; min-width: 0; display: grid; place-items: center; padding: 24px; }
+  .screen { position: relative; width: 100%; max-width: min(940px, max(440px, calc((100vh - 340px) * 1.7778))); aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px; background: #0d0f12; container-type: inline-size; }
+  #scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+  aside { flex: 1 1 312px; display: flex; flex-direction: column; gap: 28px; padding: 24px 20px; border-left: 1px solid var(--line); }
+  aside section { display: flex; flex-direction: column; gap: 12px; }
+  aside h2 { font-size: 14px; font-weight: 600; }
+  .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; color: var(--soft); }
+  .field select { height: 36px; color: var(--text); }
+  .field.tall { align-items: start; line-height: 34px; }
+  .field textarea { padding: 8px 12px; line-height: 1.4; color: var(--text); resize: vertical; }
+  .field textarea::placeholder { color: #92949b; }
+  .field.size { grid-template-columns: 92px minmax(0, 1fr) 34px; }
+  .size output { text-align: right; color: var(--text); }
+  .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 6px; background: var(--control); }
+  .segments button { min-height: 34px; border: 0; border-radius: 5px; background: transparent; color: var(--soft); cursor: pointer; }
+  .segments button:hover { background: var(--hover); }
+  .segments button[aria-pressed=true] { background: #44474d; color: #fff; }
+  input[type=range] { appearance: none; width: 100%; height: 20px; margin: 0; background: linear-gradient(var(--edge), var(--edge)) center / 100% 2px no-repeat; cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb { appearance: none; width: 8px; height: 20px; border-radius: 2px; background: var(--text); }
+  input[type=range]::-moz-range-thumb { width: 8px; height: 20px; border: 0; border-radius: 2px; background: var(--text); }
+  #timeline { width: 100%; height: 212px; border-top: 1px solid var(--line); background: var(--panel); }
+
+  /* Everything stays on screen: the settings scroll, the timeline never leaves. */
+  @media (min-width: 1000px) and (min-height: 600px) {
+    .console { height: 100vh; }
+    .console main { flex-wrap: nowrap; min-height: 0; }
+    .preview { flex: 1 1 0; min-height: 0; container-type: size; }
+    .screen { max-width: min(940px, 100cqh * 1.7778); }
+    aside { flex: 0 0 312px; overflow-y: auto; }
+    #timeline { flex: none; }
+  }
+
+  /* --- Problems: a full step during the first launch, a strip in the console --- */
+  .problem h2 { font-weight: 600; letter-spacing: -.02em; }
+  .problem canvas { height: 92px; }
+  .setup .problem { display: flex; flex-direction: column; align-items: flex-start; gap: 24px; max-width: 620px; }
+  .setup .problem canvas { width: min(480px, 100%); }
+  .setup .problem h2 { margin-bottom: 14px; font-size: clamp(30px, 3.6vw, 46px); line-height: 1.08; }
+  .setup .problem p { max-width: 46ch; font-size: 19px; }
+  #setup-problem, #setup-problem .problem { width: 100%; }
+  #setup-problem:not(:has(.problem:not([hidden]))) { display: none; }
+  /* A silent microphone: the message takes the place of the step's own text. */
+  #setup-problem:has(.problem:not([hidden])) ~ section :is(h1, .lead, .heard) { display: none; }
+  .console .problem { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 4px 20px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 15px; }
+  .console .problem canvas { width: 180px; }
+  .console .problem div { flex: 1 1 300px; }
+  .console .problem h2 { font-size: 17px; }
+  .console .problem .button { min-height: 38px; font-size: 14px; }
+</style>

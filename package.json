@@ -1,0 +1,31 @@
+{
+  "name": "saytrace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Live captions for streamers, in the browser. 75 languages, nothing to install, audio never leaves the computer.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node server/server.ts & astro dev",
+    "build": "astro build",
+    "start": "node server/server.ts",
+    "check": "astro check",
+    "models": "node scripts/fetch-models.ts",
+    "test": "npm run build:test && node --test 'test/*.test.ts'",
+    "build:test": "PUBLIC_MODELS_URL=/models/ astro build --outDir dist-test --silent"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^6.0.2",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "astro": "^7.5.5",
+    "typescript": "^5.9.3"
+  }
+}

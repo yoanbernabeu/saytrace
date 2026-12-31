@@ -1,0 +1,32 @@
+---
+import '@fontsource-variable/geist';
+import '../styles/captions.css';
+import { NAME } from '../config';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="robots" content="noindex">
+    <title>{NAME} overlay</title>
+  </head>
+  <body><div id="stage"><div id="captions"></div></div></body>
+</html>
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+  #stage { position: fixed; inset: 0; container-type: inline-size; }
+</style>
+<script>
+  import { CaptionView } from '../lib/captions';
+  import { connect } from '../lib/relay';
+
+  const view = new CaptionView(document.getElementById('captions')!);
+  connect({ type: 'watch', room: location.hash.slice(1) }, {
+    message(m) {
+      if (m.type === 'style') view.setStyle(m.style);
+      else if (m.type === 'captions') view.show(m.blocks);
+      else if (m.type === 'clear') view.hide();
+    },
+    down: () => view.hide(),
+  });
+</script>

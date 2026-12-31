@@ -1,0 +1,83 @@
+// Minimal Chrome driver (DevTools protocol), with a fake microphone that plays a file.
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { TestContext } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+import { createServer } from '../server/server.ts';
+
+const CHROME = process.env.CHROME ?? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync) ?? '';
+export const skip = !existsSync(CHROME) && 'Chrome not found';
+export const dist = process.env.DIST ?? fileURLToPath(new URL('../dist-test', import.meta.url));
+
+export async function serve(t: TestContext) {
+  const server = createServer(dist).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  // Lets a test cut the model downloads.
+  const network = { modelsDown: false }, [handle] = server.listeners('request') as ((req: IncomingMessage, res: ServerResponse) => void)[];
+  server.removeAllListeners('request');
+  server.on('request', (req, res) => (network.modelsDown && req.url!.endsWith('.tzf.gz') ? res.destroy() : handle(req, res)));
+  return { base: `http://localhost:${(server.address() as { port: number }).port}`, network };
+}
+
+export async function launch(t: TestContext, { mic = 'fr.wav' as string | null, allow = true } = {}) {
+  const profile = mkdtempSync(join(tmpdir(), 'saytrace-'));
+  const wav = mic && fileURLToPath(new URL(`fixtures/${mic}`, import.meta.url));
+  const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--window-size=1440,900',
+    '--disable-features=AudioServiceSandbox', // otherwise Chrome cannot read the fake microphone's file (silence)
+    '--use-fake-device-for-media-stream', ...(allow ? ['--use-fake-ui-for-media-stream'] : ['--deny-permission-prompts']), ...(wav ? [`--use-file-for-fake-audio-capture=${wav}`] : []), 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let log = '', n = 0;
+  const endpoint = await new Promise<string>((resolve) => chrome.stderr.on('data', (d) => { log += d; const m = log.match(/ws:\/\/127\S+/); if (m) resolve(m[0]); }));
+  const cdp = new WebSocket(endpoint);
+  await once(cdp, 'open');
+  const pending = new Map<number, (v: any) => void>(), errors: string[] = [];
+  cdp.on('message', (d) => {
+    const m = JSON.parse(d.toString());
+    if (m.id) { pending.get(m.id)?.(m.result ?? m); pending.delete(m.id); }
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (m.method === 'Log.entryAdded' && m.params.entry.source === 'security') errors.push(m.params.entry.text);
+  });
+  const call = (method: string, params = {}, sessionId?: string) => new Promise<any>((r) => { pending.set(++n, r); cdp.send(JSON.stringify({ id: n, method, params, sessionId })); });
+  t.after(async () => {
+    const exited = once(chrome, 'exit');
+    cdp.send(JSON.stringify({ id: 0, method: 'Browser.close' }));
+    const force = setTimeout(() => chrome.kill('SIGKILL'), 3000);
+    await exited; clearTimeout(force);
+    chrome.stderr.destroy(); // a Chrome helper can hold it open for 20 s more
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+
+  const version = call('Browser.getVersion').then((v) => v.userAgent.replace('Headless', ''));
+
+  const page = async (url: string) => {
+    const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
+    const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
+    await call('Runtime.enable', {}, sessionId); await call('Log.enable', {}, sessionId); await call('Page.enable', {}, sessionId); 
+    await call('Emulation.setUserAgentOverride', { userAgent: await version, acceptLanguage: 'en-US' }, sessionId);
+    const go = (to: string) => call('Page.navigate', { url: to }, sessionId);
+    const run = async (expression: string) => (await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }, sessionId)).result?.value;
+    const until = async (expression: string, ms = 15_000) => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(80)) { const v = await run(expression); if (v) return v; }
+      throw new Error(`Timed out: ${expression}\npage: ${await run('document.body.innerText')}\n${errors.join('\n')}`);
+    };
+    /** Clicks the visible button with this label. */
+    const click = (label: string) => until(`(() => { const b = [...document.querySelectorAll('button,a')].find((e) => e.textContent.trim() === ${JSON.stringify(label)} && e.offsetWidth && !e.disabled); b?.click(); return Boolean(b); })()`);
+    const see = (text: string, ms?: number) => until(`document.body.innerText.includes(${JSON.stringify(text)})`, ms);
+    const shot = async (name: string, width = 1440, height = 900) => {
+      if (!process.env.SHOTS) return;
+      await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }, sessionId);
+      await sleep(150);
+      writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from((await call('Page.captureScreenshot', {}, sessionId)).data, 'base64'));
+    };
+    const close = () => call('Target.closeTarget', { targetId });
+    await go(url);
+    return { go, run, until, click, see, shot, close };
+  };
+  return { page, errors };
+}
